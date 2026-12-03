@@ -3,68 +3,151 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const loginDialog = document.getElementById("login-dialog");
+  const loginForm = document.getElementById("login-form");
+  const loginError = document.getElementById("login-error");
+  const accountMenu = document.getElementById("account-menu");
+  const accountToggle = document.getElementById("account-toggle");
+  let teacher = null;
+  let activityData = null;
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[character]));
+  }
+
+  function setTeacher(username) {
+    teacher = username;
+    document.getElementById("account-status").textContent =
+      teacher ? `Teacher: ${teacher}` : "Student view";
+    document.getElementById("login-button").classList.toggle("hidden", Boolean(teacher));
+    document.getElementById("logout-button").classList.toggle("hidden", !teacher);
+    document.getElementById("login-notice").classList.toggle("hidden", Boolean(teacher));
+    signupForm.classList.toggle("hidden", !teacher);
+    if (!teacher) signupForm.reset();
+    if (activityData) renderActivities();
+  }
+
+  accountToggle.addEventListener("click", () => {
+    const hidden = accountMenu.classList.toggle("hidden");
+    accountToggle.setAttribute("aria-expanded", String(!hidden));
+  });
+  document.getElementById("login-button").addEventListener("click", () => {
+    loginError.classList.add("hidden");
+    loginDialog.showModal();
+  });
+  document.getElementById("cancel-login").addEventListener("click", () => loginDialog.close());
+  loginDialog.addEventListener("close", () => loginForm.reset());
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submitButton = loginForm.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    loginError.classList.add("hidden");
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("username").value,
+          password: document.getElementById("password").value,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Login failed");
+      setTeacher(result.username);
+      loginDialog.close();
+    } catch (error) {
+      loginError.textContent = error.message || "Unable to log in. Please try again.";
+      loginError.classList.remove("hidden");
+      console.error("Error logging in:", error);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  document.getElementById("logout-button").addEventListener("click", async () => {
+    try {
+      const response = await fetch("/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Unable to log out. Please try again.");
+      setTeacher(null);
+      messageDiv.classList.add("hidden");
+    } catch (error) {
+      messageDiv.textContent = error.message;
+      messageDiv.className = "error";
+      console.error("Error logging out:", error);
+    }
+  });
 
   // Function to fetch activities from API
   async function fetchActivities() {
     try {
       const response = await fetch("/activities");
-      const activities = await response.json();
+      if (!response.ok) throw new Error("Failed to load activities");
+      activityData = await response.json();
+      renderActivities();
+    } catch (error) {
+      activityData = null;
+      activitiesList.innerHTML =
+        "<p>Failed to load activities. Please try again later.</p>";
+      console.error("Error fetching activities:", error);
+    }
+  }
 
-      // Clear loading message
-      activitiesList.innerHTML = "";
+  function renderActivities() {
+    const selection = activitySelect.value;
+    activitySelect.replaceChildren(new Option("-- Select an activity --", ""));
+    activitiesList.innerHTML = "";
 
-      // Populate activities list
-      Object.entries(activities).forEach(([name, details]) => {
-        const activityCard = document.createElement("div");
-        activityCard.className = "activity-card";
+    Object.entries(activityData).forEach(([name, details]) => {
+      const activityCard = document.createElement("div");
+      activityCard.className = "activity-card";
 
-        const spotsLeft =
-          details.max_participants - details.participants.length;
+      const spotsLeft =
+        details.max_participants - details.participants.length;
 
-        // Create participants HTML with delete icons instead of bullet points
-        const participantsHTML =
-          details.participants.length > 0
-            ? `<div class="participants-section">
+      const participantsHTML =
+        details.participants.length > 0
+          ? `<div class="participants-section">
               <h5>Participants:</h5>
               <ul class="participants-list">
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${escapeHTML(email)}</span>${
+                        teacher
+                          ? `<button class="delete-btn" aria-label="Unregister ${escapeHTML(email)} from ${escapeHTML(name)}" data-activity="${escapeHTML(name)}" data-email="${escapeHTML(email)}">❌</button>`
+                          : ""
+                      }</li>`
                   )
                   .join("")}
               </ul>
             </div>`
-            : `<p><em>No participants yet</em></p>`;
+          : `<p><em>No participants yet</em></p>`;
 
-        activityCard.innerHTML = `
-          <h4>${name}</h4>
-          <p>${details.description}</p>
-          <p><strong>Schedule:</strong> ${details.schedule}</p>
+      activityCard.innerHTML = `
+          <h4>${escapeHTML(name)}</h4>
+          <p>${escapeHTML(details.description)}</p>
+          <p><strong>Schedule:</strong> ${escapeHTML(details.schedule)}</p>
           <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
           <div class="participants-container">
             ${participantsHTML}
           </div>
         `;
 
-        activitiesList.appendChild(activityCard);
+      activitiesList.appendChild(activityCard);
 
-        // Add option to select dropdown
-        const option = document.createElement("option");
-        option.value = name;
-        option.textContent = name;
-        activitySelect.appendChild(option);
-      });
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      activitySelect.appendChild(option);
+    });
+    if (Object.hasOwn(activityData, selection)) activitySelect.value = selection;
 
-      // Add event listeners to delete buttons
-      document.querySelectorAll(".delete-btn").forEach((button) => {
-        button.addEventListener("click", handleUnregister);
-      });
-    } catch (error) {
-      activitiesList.innerHTML =
-        "<p>Failed to load activities. Please try again later.</p>";
-      console.error("Error fetching activities:", error);
-    }
+    document.querySelectorAll(".delete-btn").forEach((button) => {
+      button.addEventListener("click", handleUnregister);
+    });
   }
 
   // Handle unregister functionality
@@ -84,6 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
       );
 
       const result = await response.json();
+      if (response.status === 401) setTeacher(null);
 
       if (response.ok) {
         messageDiv.textContent = result.message;
@@ -128,6 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
       );
 
       const result = await response.json();
+      if (response.status === 401) setTeacher(null);
 
       if (response.ok) {
         messageDiv.textContent = result.message;
@@ -156,5 +241,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
-  fetchActivities();
+  async function initialize() {
+    try {
+      const response = await fetch("/auth/session");
+      if (!response.ok) throw new Error("Unable to check teacher login. Please try logging in again.");
+      const result = await response.json();
+      setTeacher(result.username);
+    } catch (error) {
+      messageDiv.textContent = error.message;
+      messageDiv.className = "error";
+      console.error("Error checking teacher session:", error);
+    }
+    await fetchActivities();
+  }
+  initialize();
 });

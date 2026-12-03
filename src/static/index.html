@@ -8,6 +8,15 @@
   </head>
   <body>
     <header>
+      <div class="account-controls">
+        <button id="account-toggle" type="button" aria-label="User account"
+          aria-expanded="false" aria-controls="account-menu">&#128100;</button>
+        <div id="account-menu" class="hidden">
+          <p id="account-status">Student view</p>
+          <button id="login-button" type="button">Teacher login</button>
+          <button id="logout-button" class="hidden" type="button">Log out</button>
+        </div>
+      </div>
       <h1>Mergington High School</h1>
       <h2>Extracurricular Activities</h2>
     </header>
@@ -23,7 +32,8 @@
 
       <section id="signup-container">
         <h3>Sign Up for an Activity</h3>
-        <form id="signup-form">
+        <p id="login-notice">Teacher login is required to register or unregister students.</p>
+        <form id="signup-form" class="hidden">
           <div class="form-group">
             <label for="email">Student Email:</label>
             <input type="email" id="email" required placeholder="your-email@mergington.edu" />
@@ -37,9 +47,27 @@
           </div>
           <button type="submit">Sign Up</button>
         </form>
-        <div id="message" class="hidden"></div>
+        <div id="message" class="hidden" role="status"></div>
       </section>
     </main>
+
+    <dialog id="login-dialog" aria-labelledby="login-title">
+      <form id="login-form">
+        <h3 id="login-title">Teacher login</h3>
+        <div class="form-group">
+          <label for="username">Username:</label>
+          <input id="username" autocomplete="username" maxlength="100" required />
+        </div>
+        <div class="form-group">
+          <label for="password">Password:</label>
+          <input id="password" type="password" autocomplete="current-password"
+            maxlength="1024" required />
+        </div>
+        <p id="login-error" class="error hidden" role="alert"></p>
+        <button type="submit">Log in</button>
+        <button id="cancel-login" type="button">Cancel</button>
+      </form>
+    </dialog>
 
     <footer>
       <p>&copy; 2026 Mergington High School</p>
